@@ -1,0 +1,523 @@
+"""
+Pipeline Completa de Classificação com Floresta Aleatória
+Análise do Dataset Avocado com 150 instâncias e 3 classes: bacon, fuerte, hass
+Autor: Cientista de Dados
+Data: 2026
+"""
+
+# ============================================================================
+# IMPORTAÇÕES
+# ============================================================================
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import warnings
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.tree import plot_tree, export_text
+from sklearn.metrics import (accuracy_score, precision_score, recall_score,
+                             f1_score, classification_report, confusion_matrix,
+                             ConfusionMatrixDisplay)
+
+# Configurar estilo dos gráficos e suprimir warnings
+warnings.filterwarnings('ignore')
+plt.style.use('seaborn-v0_8-darkgrid')
+sns.set_palette("husl")
+
+
+# ============================================================================
+# ETAPA 1: CARREGAMENTO E ANÁLISE EXPLORATÓRIA
+# ============================================================================
+
+def carregar_e_explorar_dados(caminho_csv):
+    """
+    Carrega o arquivo CSV e realiza análise exploratória inicial.
+
+    Args:
+        caminho_csv (str): Caminho para o arquivo CSV
+
+    Returns:
+        pd.DataFrame: DataFrame com os dados carregados
+    """
+    print("\n" + "="*70)
+    print("ETAPA 1: CARREGAMENTO E ANÁLISE EXPLORATÓRIA")
+    print("="*70)
+
+    # Carregar dados
+    df = pd.read_csv(caminho_csv)
+
+    # Exibir informações básicas
+    print("\n📊 INFORMAÇÕES BÁSICAS DO DATASET:")
+    print(f"Shape: {df.shape}")
+    print(f"\nTipos de dados:\n{df.dtypes}")
+
+    # Exibir primeiras 5 linhas
+    print("\n📋 Primeiras 5 linhas:")
+    print(df.head(5))
+
+    # Verificar valores nulos
+    print("\n🔍 Valores nulos:")
+    print(df.isnull().sum())
+
+    # Verificar duplicatas
+    print(f"\n🔄 Número de duplicatas: {df.duplicated().sum()}")
+
+    # Estatísticas descritivas
+    print("\n📈 Estatísticas descritivas:")
+    print(df.describe())
+
+    # Distribuição das classes
+    print("\n📊 Distribuição das classes:")
+    print(df['classe'].value_counts())
+
+    return df
+
+
+def plotar_distribuicoes(df):
+    """
+    Plota a distribuição de cada atributo por classe usando violinplot.
+
+    Args:
+        df (pd.DataFrame): DataFrame com os dados
+    """
+    print("\n📊 Gerando gráficos de distribuição por classe...")
+
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    fig.suptitle('Distribuição dos Atributos por Classe', fontsize=16, fontweight='bold')
+
+    atributos = ['peso', 'diâmetro', 'espessura_casca', 'teor_gordura']
+    axes = axes.flatten()
+
+    for idx, atributo in enumerate(atributos):
+        sns.violinplot(data=df, x='classe', y=atributo, ax=axes[idx], palette='Set2')
+        axes[idx].set_title(f'Distribuição de {atributo}', fontweight='bold')
+        axes[idx].set_xlabel('Classe')
+        axes[idx].set_ylabel(atributo)
+
+    plt.tight_layout()
+    plt.savefig('rf_distribuicoes_por_classe.png', dpi=300, bbox_inches='tight')
+    print("✅ Gráfico salvo como 'rf_distribuicoes_por_classe.png'")
+    plt.show()
+
+
+def plotar_matriz_correlacao(df):
+    """
+    Plota a matriz de correlação dos atributos.
+
+    Args:
+        df (pd.DataFrame): DataFrame com os dados
+    """
+    print("\n📊 Gerando matriz de correlação...")
+
+    colunas_numericas = df.select_dtypes(include=[np.number]).columns
+    matriz_corr = df[colunas_numericas].corr()
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    sns.heatmap(matriz_corr, annot=True, fmt='.2f', cmap='coolwarm',
+                center=0, square=True, ax=ax, cbar_kws={'label': 'Correlação'})
+    ax.set_title('Matriz de Correlação dos Atributos', fontsize=14, fontweight='bold')
+    plt.tight_layout()
+    plt.savefig('rf_matriz_correlacao.png', dpi=300, bbox_inches='tight')
+    print("✅ Gráfico salvo como 'rf_matriz_correlacao.png'")
+    plt.show()
+
+
+# ============================================================================
+# ETAPA 2: PRÉ-PROCESSAMENTO
+# ============================================================================
+
+def preprocessar_dados(df, random_state=42):
+    """
+    Realiza o pré-processamento dos dados: separação de features/target,
+    codificação de labels e divisão treino/teste.
+
+    Args:
+        df (pd.DataFrame): DataFrame com os dados
+        random_state (int): Seed para reprodutibilidade
+
+    Returns:
+        tuple: X_treino, X_teste, y_treino, y_teste, label_encoder
+    """
+    print("\n" + "="*70)
+    print("ETAPA 2: PRÉ-PROCESSAMENTO")
+    print("="*70)
+
+    # Separar features (X) e target (y)
+    X = df[['peso', 'diâmetro', 'espessura_casca', 'teor_gordura']]
+    y = df['classe']
+
+    print(f"\n✅ Features (X) shape: {X.shape}")
+    print(f"✅ Target (y) shape: {y.shape}")
+
+    # Aplicar LabelEncoder na coluna 'classe'
+    le = LabelEncoder()
+    y_encoded = le.fit_transform(y)
+
+    print(f"\n🔤 Mapeamento das classes:")
+    for idx, classe in enumerate(le.classes_):
+        print(f"   {classe} → {idx}")
+
+    # Divisão treino/teste: 70/30 com stratify
+    X_treino, X_teste, y_treino, y_teste = train_test_split(
+        X, y_encoded, test_size=0.30, random_state=random_state, stratify=y_encoded
+    )
+
+    print(f"\n📊 Divisão treino/teste:")
+    print(f"   Treino: {X_treino.shape[0]} amostras (70%)")
+    print(f"   Teste:  {X_teste.shape[0]} amostras (30%)")
+
+    return X_treino, X_teste, y_treino, y_teste, le
+
+
+# ============================================================================
+# ETAPA 3: TREINAMENTO DA FLORESTA ALEATÓRIA
+# ============================================================================
+
+def treinar_floresta_aleatoria(X_treino, y_treino, n_estimators=100, max_depth=4, random_state=42):
+    """
+    Treina um classificador de Floresta Aleatória.
+
+    Args:
+        X_treino (pd.DataFrame): Features de treino
+        y_treino (np.ndarray): Target de treino
+        n_estimators (int): Número de árvores na floresta
+        max_depth (int): Profundidade máxima de cada árvore
+        random_state (int): Seed para reprodutibilidade
+
+    Returns:
+        RandomForestClassifier: Modelo treinado
+    """
+    print("\n" + "="*70)
+    print("ETAPA 3: TREINAMENTO DA FLORESTA ALEATÓRIA")
+    print("="*70)
+
+    # Criar e treinar modelo
+    rf = RandomForestClassifier(
+        n_estimators=n_estimators,
+        criterion='gini',
+        max_depth=max_depth,
+        random_state=random_state,
+        n_jobs=-1
+    )
+
+    rf.fit(X_treino, y_treino)
+
+    print(f"\n✅ Modelo treinado com sucesso!")
+    print(f"   Critério:           gini")
+    print(f"   Número de árvores:  {n_estimators}")
+    print(f"   Profundidade máxima:{max_depth}")
+    print(f"   Total de estimadores: {len(rf.estimators_)}")
+
+    return rf
+
+
+# ============================================================================
+# ETAPA 4: AVALIAÇÃO DO MODELO
+# ============================================================================
+
+def avaliar_modelo(rf, X_treino, y_treino, X_teste, y_teste, label_encoder):
+    """
+    Avalia o modelo em conjuntos de treino e teste.
+
+    Args:
+        rf (RandomForestClassifier): Modelo treinado
+        X_treino (pd.DataFrame): Features de treino
+        y_treino (np.ndarray): Target de treino
+        X_teste (pd.DataFrame): Features de teste
+        y_teste (np.ndarray): Target de teste
+        label_encoder (LabelEncoder): Encoder das classes
+    """
+    print("\n" + "="*70)
+    print("ETAPA 4: AVALIAÇÃO DO MODELO")
+    print("="*70)
+
+    # Predições
+    y_pred_treino = rf.predict(X_treino)
+    y_pred_teste = rf.predict(X_teste)
+
+    # Métricas de Treino
+    print("\n📊 MÉTRICAS DE TREINO:")
+    print(f"   Acurácia:  {accuracy_score(y_treino, y_pred_treino):.4f}")
+    print(f"   Precision: {precision_score(y_treino, y_pred_treino, average='weighted'):.4f}")
+    print(f"   Recall:    {recall_score(y_treino, y_pred_treino, average='weighted'):.4f}")
+    print(f"   F1-Score:  {f1_score(y_treino, y_pred_treino, average='weighted'):.4f}")
+
+    # Métricas de Teste
+    print("\n📊 MÉTRICAS DE TESTE:")
+    acuracia = accuracy_score(y_teste, y_pred_teste)
+    precision = precision_score(y_teste, y_pred_teste, average='weighted')
+    recall = recall_score(y_teste, y_pred_teste, average='weighted')
+    f1 = f1_score(y_teste, y_pred_teste, average='weighted')
+
+    print(f"   Acurácia:  {acuracia:.4f}")
+    print(f"   Precision: {precision:.4f}")
+    print(f"   Recall:    {recall:.4f}")
+    print(f"   F1-Score:  {f1:.4f}")
+
+    # Classification Report
+    print("\n📋 RELATÓRIO DE CLASSIFICAÇÃO (TESTE):")
+    report = classification_report(y_teste, y_pred_teste,
+                                    target_names=label_encoder.classes_)
+    print(report)
+
+    # Matriz de Confusão
+    cm = confusion_matrix(y_teste, y_pred_teste)
+
+    fig, ax = plt.subplots(figsize=(8, 6))
+    disp = ConfusionMatrixDisplay(confusion_matrix=cm,
+                                   display_labels=label_encoder.classes_)
+    disp.plot(ax=ax, cmap='Blues', values_format='d')
+    ax.set_title('Matriz de Confusão — Floresta Aleatória (Conjunto de Teste)',
+                 fontsize=13, fontweight='bold')
+    plt.tight_layout()
+    plt.savefig('rf_confusion_matrix.png', dpi=300, bbox_inches='tight')
+    print("\n✅ Matriz de confusão salva como 'rf_confusion_matrix.png'")
+    plt.show()
+
+    return y_pred_teste
+
+
+# ============================================================================
+# ETAPA 5: VISUALIZAÇÃO DE ÁRVORES DA FLORESTA
+# ============================================================================
+
+def visualizar_arvores_da_floresta(rf, atributos, n_arvores=3):
+    """
+    Plota as primeiras N árvores da floresta aleatória.
+
+    Args:
+        rf (RandomForestClassifier): Modelo treinado
+        atributos (list): Lista com nomes dos atributos
+        n_arvores (int): Quantidade de árvores a visualizar
+    """
+    print("\n" + "="*70)
+    print("ETAPA 5: VISUALIZAÇÃO DAS ÁRVORES DA FLORESTA")
+    print("="*70)
+
+    fig, axes = plt.subplots(1, n_arvores, figsize=(22, 8))
+    fig.suptitle(f'Primeiras {n_arvores} Árvores da Floresta Aleatória',
+                 fontsize=16, fontweight='bold')
+
+    for i in range(n_arvores):
+        plot_tree(rf.estimators_[i],
+                  feature_names=atributos,
+                  class_names=['bacon', 'fuerte', 'hass'],
+                  filled=True,
+                  rounded=True,
+                  fontsize=7,
+                  ax=axes[i])
+        axes[i].set_title(f'Árvore {i+1}', fontweight='bold')
+
+    plt.tight_layout()
+    plt.savefig('rf_arvores.png', dpi=300, bbox_inches='tight')
+    print(f"✅ Visualização das {n_arvores} árvores salva como 'rf_arvores.png'")
+    plt.show()
+
+    # Exportar regras da primeira árvore como referência
+    print("\n📄 Regras textuais da Árvore 1 (referência):\n")
+    tree_rules = export_text(rf.estimators_[0], feature_names=atributos)
+    print(tree_rules)
+
+    with open('rf_tree_rules.txt', 'w', encoding='utf-8') as f:
+        f.write("=== REGRAS DA ÁRVORE 1 (REFERÊNCIA) ===\n\n")
+        f.write(tree_rules)
+    print("✅ Regras salvas como 'rf_tree_rules.txt'")
+
+
+# ============================================================================
+# ETAPA 6: IMPORTÂNCIA DAS VARIÁVEIS
+# ============================================================================
+
+def plotar_importancia_variaveis(rf, atributos):
+    """
+    Plota e salva gráfico de importância das variáveis com desvio padrão
+    entre as árvores da floresta.
+
+    Args:
+        rf (RandomForestClassifier): Modelo treinado
+        atributos (list): Lista com nomes dos atributos
+    """
+    print("\n" + "="*70)
+    print("ETAPA 6: IMPORTÂNCIA DAS VARIÁVEIS")
+    print("="*70)
+
+    # Importância média e desvio padrão entre as árvores
+    importancias = rf.feature_importances_
+    std = np.std([tree.feature_importances_ for tree in rf.estimators_], axis=0)
+    indices = np.argsort(importancias)[::-1]
+
+    print("\n🏆 Ranking de importância das variáveis:")
+    for i in range(len(atributos)):
+        idx = indices[i]
+        print(f"   {i+1}. {atributos[idx]}: {importancias[idx]:.4f} "
+              f"(±{std[idx]:.4f}) — {importancias[idx]*100:.2f}%")
+
+    # Criar gráfico de barras com barras de erro
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    atributos_ordenados = [atributos[i] for i in indices]
+    importancias_ordenadas = importancias[indices]
+    std_ordenado = std[indices]
+
+    cores = plt.cm.viridis(np.linspace(0.3, 0.9, len(atributos)))
+
+    barras = ax.barh(atributos_ordenados, importancias_ordenadas,
+                     xerr=std_ordenado, color=cores, capsize=5, ecolor='gray')
+
+    for i, (barra, valor) in enumerate(zip(barras, importancias_ordenadas)):
+        ax.text(valor + std_ordenado[i] + 0.01, i, f'{valor:.4f}',
+                va='center', fontweight='bold')
+
+    ax.set_xlabel('Importância Média (Gini)', fontweight='bold')
+    ax.set_title('Importância das Variáveis — Floresta Aleatória\n(com desvio padrão entre as árvores)',
+                 fontsize=13, fontweight='bold')
+    ax.set_xlim(0, max(importancias_ordenadas + std_ordenado) * 1.20)
+
+    plt.tight_layout()
+    plt.savefig('rf_feature_importance.png', dpi=300, bbox_inches='tight')
+    print("\n✅ Gráfico de importância salvo como 'rf_feature_importance.png'")
+    plt.show()
+
+
+# ============================================================================
+# ETAPA 7: COMPARAÇÃO ÁRVORE DE DECISÃO vs FLORESTA ALEATÓRIA
+# ============================================================================
+
+def comparar_com_arvore_decisao(X_treino, y_treino, X_teste, y_teste,
+                                 label_encoder, random_state=42):
+    """
+    Treina uma Árvore de Decisão simples e compara com a Floresta Aleatória.
+
+    Args:
+        X_treino, X_teste, y_treino, y_teste: Dados de treino/teste
+        label_encoder (LabelEncoder): Encoder das classes
+        random_state (int): Seed para reprodutibilidade
+    """
+    print("\n" + "="*70)
+    print("ETAPA 7: COMPARAÇÃO — ÁRVORE DE DECISÃO vs FLORESTA ALEATÓRIA")
+    print("="*70)
+
+    from sklearn.tree import DecisionTreeClassifier
+
+    # Treinar Árvore de Decisão (mesmos parâmetros da atividade anterior)
+    dt = DecisionTreeClassifier(criterion='gini', max_depth=4, random_state=random_state)
+    dt.fit(X_treino, y_treino)
+
+    # Treinar Floresta Aleatória
+    rf = RandomForestClassifier(n_estimators=100, criterion='gini',
+                                 max_depth=4, random_state=random_state, n_jobs=-1)
+    rf.fit(X_treino, y_treino)
+
+    # Coletar métricas
+    modelos = {'Árvore de Decisão': dt, 'Floresta Aleatória': rf}
+    resultados = {}
+
+    for nome, modelo in modelos.items():
+        y_pred = modelo.predict(X_teste)
+        resultados[nome] = {
+            'Acurácia':  accuracy_score(y_teste, y_pred),
+            'Precision': precision_score(y_teste, y_pred, average='weighted'),
+            'Recall':    recall_score(y_teste, y_pred, average='weighted'),
+            'F1-Score':  f1_score(y_teste, y_pred, average='weighted'),
+        }
+
+    # Exibir tabela comparativa
+    df_resultados = pd.DataFrame(resultados).T
+    print("\n📊 TABELA COMPARATIVA:")
+    print(df_resultados.to_string(float_format='{:.4f}'.format))
+
+    # Gráfico comparativo
+    metricas = list(list(resultados.values())[0].keys())
+    x = np.arange(len(metricas))
+    largura = 0.35
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+    cores = ['#4C72B0', '#55A868']
+
+    for i, (nome, res) in enumerate(resultados.items()):
+        valores = [res[m] for m in metricas]
+        barras = ax.bar(x + i * largura, valores, largura, label=nome,
+                        color=cores[i], alpha=0.85)
+        for barra, val in zip(barras, valores):
+            ax.text(barra.get_x() + barra.get_width()/2, barra.get_height() + 0.005,
+                    f'{val:.3f}', ha='center', va='bottom', fontsize=9, fontweight='bold')
+
+    ax.set_xlabel('Métricas', fontweight='bold')
+    ax.set_ylabel('Valor', fontweight='bold')
+    ax.set_title('Comparação: Árvore de Decisão vs Floresta Aleatória',
+                 fontsize=14, fontweight='bold')
+    ax.set_xticks(x + largura / 2)
+    ax.set_xticklabels(metricas)
+    ax.set_ylim(0, 1.15)
+    ax.legend()
+    ax.grid(axis='y', alpha=0.4)
+
+    plt.tight_layout()
+    plt.savefig('rf_comparacao.png', dpi=300, bbox_inches='tight')
+    print("\n✅ Gráfico comparativo salvo como 'rf_comparacao.png'")
+    plt.show()
+
+
+# ============================================================================
+# FUNÇÃO PRINCIPAL — PIPELINE COMPLETA
+# ============================================================================
+
+def executar_pipeline_completa():
+    """
+    Executa a pipeline completa de classificação com Floresta Aleatória.
+    """
+    print("\n" + "="*70)
+    print("🌲🌲 PIPELINE COMPLETA — FLORESTA ALEATÓRIA 🌲🌲")
+    print("="*70)
+
+    # Caminho do arquivo CSV
+    caminho_csv = 'Avocado.csv'
+
+    # ETAPA 1: Carregamento e Análise Exploratória
+    df = carregar_e_explorar_dados(caminho_csv)
+    plotar_distribuicoes(df)
+    plotar_matriz_correlacao(df)
+
+    # ETAPA 2: Pré-processamento
+    X_treino, X_teste, y_treino, y_teste, le = preprocessar_dados(df)
+
+    # ETAPA 3: Treinamento
+    rf = treinar_floresta_aleatoria(X_treino, y_treino,
+                                    n_estimators=100, max_depth=4, random_state=42)
+
+    # ETAPA 4: Avaliação
+    avaliar_modelo(rf, X_treino, y_treino, X_teste, y_teste, le)
+
+    # ETAPA 5: Visualização das Árvores
+    atributos = ['peso', 'diâmetro', 'espessura_casca', 'teor_gordura']
+    visualizar_arvores_da_floresta(rf, atributos, n_arvores=3)
+
+    # ETAPA 6: Importância das Variáveis
+    plotar_importancia_variaveis(rf, atributos)
+
+    # ETAPA 7: Comparação com Árvore de Decisão
+    comparar_com_arvore_decisao(X_treino, y_treino, X_teste, y_teste, le)
+
+    # Resumo Final
+    print("\n" + "="*70)
+    print("✅ PIPELINE COMPLETA FINALIZADA COM SUCESSO!")
+    print("="*70)
+    print("\n📁 Arquivos gerados:")
+    print("   • rf_distribuicoes_por_classe.png")
+    print("   • rf_matriz_correlacao.png")
+    print("   • rf_confusion_matrix.png")
+    print("   • rf_arvores.png")
+    print("   • rf_tree_rules.txt")
+    print("   • rf_feature_importance.png")
+    print("   • rf_comparacao.png")
+    print("\n" + "="*70 + "\n")
+
+
+# ============================================================================
+# PONTO DE ENTRADA
+# ============================================================================
+
+if __name__ == "__main__":
+    executar_pipeline_completa()

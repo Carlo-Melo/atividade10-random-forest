@@ -1,0 +1,18 @@
+=== REGRAS DA ÁRVORE 1 (REFERÊNCIA) ===
+
+|--- diâmetro <= 10.50
+|   |--- peso <= 241.03
+|   |   |--- espessura_casca <= 0.31
+|   |   |   |--- class: 0.0
+|   |   |--- espessura_casca >  0.31
+|   |   |   |--- class: 2.0
+|   |--- peso >  241.03
+|   |   |--- peso <= 296.02
+|   |   |   |--- class: 2.0
+|   |   |--- peso >  296.02
+|   |   |   |--- class: 1.0
+|--- diâmetro >  10.50
+|   |--- espessura_casca <= 0.29
+|   |   |--- class: 2.0
+|   |--- espessura_casca >  0.29
+|   |   |--- class: 1.0
